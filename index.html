@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>医療機器 貸出管理</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#007bff">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="機器貸出">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+
+  <!-- QRコード・バーコード読み取りライブラリ (バージョン固定) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', Arial, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      margin: 0;
+      padding: 20px;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom));
+      background-color: #f4f4f4;
+      font-size: 30px;
+    }
+    .container {
+      max-width: 800px;
+      margin: auto;
+      padding: 25px;
+      background-color: #fff;
+      border-radius: 8px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    }
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .title-row h1 { flex: 1; }
+    #settingsBtn {
+      flex: 0 0 auto; min-width: 0; padding: 8px 14px; font-size: 28px;
+      background: #6c757d; box-shadow: none;
+    }
+    h1, h2, h3 {
+      color: #333;
+      border-bottom: 2px solid #eee;
+      padding-bottom: 12px;
+      margin-top: 25px;
+      font-weight: 600;
+    }
+    h1 { font-size: 2.2em; margin-top: 0; }
+    h2 { font-size: 1.8em; }
+    h3 { font-size: 1.5em; }
+
+    .form-group { margin-bottom: 25px; }
+    label { display: block; margin-bottom: 8px; font-weight: bold; }
+    input[type="text"], input[type="password"], input[type="url"], select {
+      width: 100%;
+      padding: 14px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 24px;
+    }
+    .button-group { display: flex; gap: 15px; flex-wrap: wrap; margin-top: 30px; }
+    button {
+      flex: 1;
+      padding: 22px;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 28px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      min-width: 120px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+    button#loanBtn { background-color: #28a745; }
+    button#loanBtn:hover:not(:disabled) { background-color: #1e7e34; transform: translateY(-2px); }
+    button#returnBtn { background-color: #dc3545; }
+    button#returnBtn:hover:not(:disabled) { background-color: #bd2130; transform: translateY(-2px); }
+    button#maintenanceBtn { background-color: #007bff; }
+    button#maintenanceBtn:hover:not(:disabled) { background-color: #0056b3; transform: translateY(-2px); }
+
+    #message {
+      margin-top: 25px;
+      padding: 18px;
+      border-radius: 6px;
+      display: none;
+      font-size: 24px;
+      font-weight: 500;
+      word-break: break-all;
+    }
+    #message a { color: inherit; font-weight: 700; }
+    #message.success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    #message.error   { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    #message.info    { background-color: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+
+    .dashboard-section { margin-top: 45px; }
+    .dashboard-card-group { display: flex; flex-wrap: wrap; gap: 30px; }
+    .dashboard-card {
+      flex: 1 calc(50% - 15px);
+      min-width: 250px;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background-color: #f9f9f9;
+      box-sizing: border-box;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    .dashboard-card:hover { background-color: #eef; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+    .dashboard-card.active {
+      border-color: #007bff; background-color: #e7f2ff;
+      box-shadow: 0 4px 12px rgba(0, 123, 255, 0.2);
+    }
+    .dashboard-card h3 { margin-top: 0; border-bottom: none; padding-bottom: 0; font-size: 1.5em; }
+    .dashboard-card p { margin: 8px 0; font-size: 1.2em; }
+    .location-details {
+      margin-top: 15px; padding-left: 25px; font-size: 1.1em; color: #555;
+      border-top: 1px dashed #ccc; padding-top: 10px; margin-bottom: 0;
+      animation: fadeIn 0.3s ease-out;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .barcode-scanner-container {
+      position: relative; width: 100%; min-height: 250px;
+      border: 2px solid #007bff; border-radius: 6px; overflow: hidden;
+      margin-bottom: 25px; box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+    }
+    .barcode-button {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      background-color: #007bff; color: white; padding: 15px 30px; border: none;
+      border-radius: 6px; cursor: pointer; margin-top: 15px; font-size: 24px;
+      width: 100%; box-sizing: border-box;
+    }
+    .barcode-button svg { width: 30px; height: 30px; }
+    .barcode-button:hover:not(:disabled) { background-color: #0056b3; transform: translateY(-2px); }
+    .barcode-button.secondary { background-color: #17a2b8; }
+    .barcode-button.secondary:hover:not(:disabled) { background-color: #117a8b; }
+
+    #itemDetails {
+      margin-top: 20px; padding: 20px; border: 1px solid #ddd; border-left: 5px solid #007bff;
+      border-radius: 6px; background-color: #fcfcfc; display: none; font-size: 1.2em;
+    }
+
+    .tab-container { display: flex; border-bottom: 2px solid #ccc; margin-bottom: 25px; }
+    .tab-button {
+      flex: 0 0 auto; min-width: 0;
+      padding: 15px 25px; cursor: pointer; background-color: #eee; border: 1px solid #ccc;
+      border-bottom: none; border-top-left-radius: 8px; border-top-right-radius: 8px;
+      margin-right: 8px; color: #555; font-size: 1.2em; font-weight: 500; transition: all 0.2s;
+      box-shadow: none;
+    }
+    .tab-button.active { background-color: #007bff; border-color: #007bff; color: white; transform: translateY(2px); }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .id-type-selection { margin-bottom: 15px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; font-size: 1.1em; }
+    .id-type-selection label {
+      display: inline-flex; align-items: center; margin-bottom: 0; font-weight: normal; cursor: pointer;
+    }
+    .id-type-selection input[type="radio"] { width: auto; margin-right: 8px; transform: scale(1.5); cursor: pointer; }
+
+    /* 設定ダイアログ */
+    #settingsOverlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: none;
+      align-items: center; justify-content: center; padding: 20px; z-index: 100;
+    }
+    #settingsOverlay.open { display: flex; }
+    #settingsDialog {
+      background: #fff; border-radius: 8px; padding: 25px; width: 100%; max-width: 640px;
+      max-height: 90vh; overflow: auto; font-size: 22px;
+    }
+    #settingsDialog h2 { margin-top: 0; }
+    #settingsDialog .hint { color: #666; font-size: 0.75em; margin: 6px 0 0; }
+    #settingsDialog .button-group { margin-top: 20px; }
+    #settingsDialog button { padding: 16px; font-size: 22px; }
+    #settingsSave { background: #007bff; }
+    #settingsCancel { background: #6c757d; }
+
+    #offlineBanner {
+      display: none; background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
+      padding: 12px; border-radius: 6px; margin-bottom: 20px; font-size: 22px;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 15px; font-size: 18px; }
+      .container { padding: 20px; }
+      .button-group { flex-direction: column; gap: 10px; }
+      button { padding: 15px; font-size: 20px; }
+      #settingsBtn { padding: 6px 12px; font-size: 22px; }
+      .dashboard-card-group { flex-direction: column; gap: 15px; }
+      .dashboard-card { flex: 1 1 100%; padding: 15px; }
+      .barcode-button { padding: 15px; font-size: 18px; }
+      input[type="text"], input[type="password"], input[type="url"], select { font-size: 18px; padding: 10px; }
+      .tab-button { padding: 10px 15px; font-size: 1.0em; }
+      #message { font-size: 18px; }
+      #settingsDialog { font-size: 18px; }
+      #settingsDialog button { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="title-row">
+      <h1>医療機器 貸出管理</h1>
+      <button id="settingsBtn" type="button" aria-label="設定">⚙</button>
+    </div>
+
+    <div id="offlineBanner">オフラインです。貸出・返却・在庫の取得にはネットワーク接続が必要です。</div>
+
+    <div class="tab-container">
+      <button class="tab-button active" data-tab="loan-return" type="button">貸出・返却・点検</button>
+      <button class="tab-button" data-tab="dashboard" type="button">在庫ダッシュボード</button>
+    </div>
+
+    <!-- 貸出・返却タブ -->
+    <div id="loan-return" class="tab-content active">
+      <div class="form-group">
+        <label for="itemId">ID入力</label>
+        <div class="id-type-selection">
+          <label for="typeBarcodeId">
+            <input type="radio" id="typeBarcodeId" name="idTypeSelection" value="barcodeId" checked>バーコード / QRコードID
+          </label>
+          <label for="typeEquipmentId">
+            <input type="radio" id="typeEquipmentId" name="idTypeSelection" value="equipmentId">機器ID直接入力
+          </label>
+        </div>
+        <input type="text" id="itemId" autocomplete="off" autocapitalize="off" placeholder="IDを入力してください（バーコード/QR/機器ID）">
+
+        <button id="barcode-scanner-toggle" class="barcode-button" type="button"></button>
+        <button id="photoScanBtn" class="barcode-button secondary" type="button">📷 撮影して読み取り（スキャンが動かない場合）</button>
+        <input type="file" id="qrFileInput" accept="image/*" capture="environment" style="display:none">
+      </div>
+      <div id="barcode-scanner-container" class="barcode-scanner-container" style="display: none;"></div>
+
+      <div id="itemDetails"></div>
+
+      <div class="form-group" style="margin-top:25px;">
+        <label for="loanTo">貸出先</label>
+        <select id="loanTo" disabled>
+          <option value="">選択してください</option>
+        </select>
+      </div>
+
+      <div class="button-group">
+        <button id="loanBtn" type="button">貸出</button>
+        <button id="returnBtn" type="button">返却</button>
+        <button id="maintenanceBtn" type="button">点検フォームを開く（修理依頼）</button>
+      </div>
+
+      <div id="message" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- ダッシュボードタブ -->
+    <div id="dashboard" class="tab-content">
+      <div class="dashboard-section">
+        <h3>機器種別ごとの貸出可能台数</h3>
+        <div id="summaryDashboard" class="dashboard-card-group"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定ダイアログ -->
+  <div id="settingsOverlay">
+    <div id="settingsDialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <h2 id="settingsTitle">接続設定</h2>
+      <div class="form-group">
+        <label for="apiUrlInput">APIのURL（GASのウェブアプリURL）</label>
+        <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="apiKeyInput">APIキー（合言葉）</label>
+        <input type="password" id="apiKeyInput" autocomplete="off">
+        <p class="hint">この端末のブラウザにだけ保存されます。</p>
+      </div>
+      <div class="button-group">
+        <button id="settingsSave" type="button">保存して接続確認</button>
+        <button id="settingsCancel" type="button">閉じる</button>
+      </div>
+      <div id="settingsMessage" style="margin-top:15px;"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+     * 設定 (APIのURLは公開されても問題ありませんが、APIキーは絶対にここへ書かないでください)
+     * 設定画面(⚙)から入力すると端末に保存されます。毎回入力したくない場合のみ
+     * DEFAULT_API_URL にデプロイURLを書いておくと、URLの入力が不要になります。
+     * ============================================================ */
+    const DEFAULT_API_URL = "";   // 例: "https://script.google.com/macros/s/xxxxxxxx/exec"
+    const REQUEST_TIMEOUT_MS = 30000;
+
+    const itemIdInput = document.getElementById("itemId");
+    const itemDetailsDiv = document.getElementById("itemDetails");
+    const loanToSelect = document.getElementById("loanTo");
+    const loanBtn = document.getElementById("loanBtn");
+    const returnBtn = document.getElementById("returnBtn");
+    const maintenanceBtn = document.getElementById("maintenanceBtn");
+    const messageDiv = document.getElementById("message");
+    const summaryDashboardDiv = document.getElementById("summaryDashboard");
+    const barcodeScannerToggle = document.getElementById("barcode-scanner-toggle");
+    const barcodeScannerContainer = document.getElementById("barcode-scanner-container");
+    const photoScanBtn = document.getElementById("photoScanBtn");
+    const qrFileInput = document.getElementById("qrFileInput");
+    const typeEquipmentIdRadio = document.getElementById("typeEquipmentId");
+    const typeBarcodeIdRadio = document.getElementById("typeBarcodeId");
+    const offlineBanner = document.getElementById("offlineBanner");
+
+    let isScanning = false;
+    let html5QrCode = null;
+    let currentInputIdType = "barcodeId";
+    let currentItemDetails = null;
+    let inputTimer;
+    let detailsRequestSeq = 0;   // 古いレスポンスで画面を上書きしないための連番
+    let busy = false;
+
+    const SCAN_ICON = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor" viewBox="0 0 16 16">
+        <path d="M1 1a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V1zm3 1h8v12H4V2zm5 1h1v10H9V3zM6 3h1v10H6V3zM4 3h1v10H4V3zM11 3h1v10h-1V3zM10 3h1v10h-1V3z"/>
+      </svg>バーコード / QRスキャン`;
+
+    /* ============================================================
+     * API 呼び出し (GAS ウェブアプリ)
+     * ============================================================ */
+    function getApiUrl() { return (localStorage.getItem("apiUrl") || DEFAULT_API_URL || "").trim(); }
+    function getApiKey() { return localStorage.getItem("apiKey") || ""; }
+
+    async function api(action, params = {}) {
+      const url = getApiUrl();
+      if (!url) throw new Error("APIのURLが未設定です。右上の ⚙ から設定してください。");
+      if (!getApiKey()) throw new Error("APIキーが未設定です。右上の ⚙ から設定してください。");
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          // text/plain にすることで CORS のプリフライトを回避する (GAS は OPTIONS に応答できないため必須)
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action, key: getApiKey(), ...params }),
+          signal: ctrl.signal
+        });
+        if (!res.ok) throw new Error("サーバーが応答しません (HTTP " + res.status + ")");
+        let json;
+        try { json = await res.json(); }
+        catch (e) { throw new Error("サーバーの応答が不正です。GASのデプロイ設定（アクセス: 全員）を確認してください。"); }
+        if (json.status === "error" && json.code === "AUTH") {
+          throw new Error(json.message);
+        }
+        return json;
+      } catch (e) {
+        if (e.name === "AbortError") throw new Error("通信がタイムアウトしました。");
+        if (e instanceof TypeError) throw new Error("通信に失敗しました。ネットワークとAPIのURLを確認してください。");
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    /* ============================================================
+     * ユーティリティ
+     * ============================================================ */
+    function escapeHtml(v) {
+      return String(v === null || v === undefined ? "" : v)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function showMessage(msg, type, linkUrl) {
+      messageDiv.textContent = msg;
+      if (linkUrl) {
+        messageDiv.appendChild(document.createElement("br"));
+        const a = document.createElement("a");
+        a.href = linkUrl; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.textContent = "点検フォームを開く";
+        messageDiv.appendChild(a);
+      }
+      messageDiv.className = type;
+      messageDiv.style.display = "block";
+      if (messageDiv.timer) clearTimeout(messageDiv.timer);
+      messageDiv.timer = setTimeout(() => { messageDiv.style.display = "none"; }, linkUrl ? 20000 : 7000);
+    }
+
+    function showError(error) {
+      console.error("処理エラー:", error);
+      showMessage("エラーが発生しました: " + (error && error.message ? error.message : "不明なエラー"), "error");
+    }
+
+    function setBusy(b) {
+      busy = b;
+      loanBtn.disabled = b;
+      returnBtn.disabled = b;
+      maintenanceBtn.disabled = b;
+    }
+
+    function isSafeHttpUrl(u) {
+      try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:"; }
+      catch (e) { return false; }
+    }
+
+    /* ============================================================
+     * タブ
+     * ============================================================ */
+    function openTab(tabName, btn) {
+      if (isScanning) stopScanner();
+      document.querySelectorAll(".tab-content").forEach(el => { el.style.display = "none"; el.classList.remove("active"); });
+      document.querySelectorAll(".tab-button").forEach(el => el.classList.remove("active"));
+      const target = document.getElementById(tabName);
+      target.style.display = "block";
+      target.classList.add("active");
+      btn.classList.add("active");
+      if (tabName === "dashboard") refreshDashboard();
+    }
+    document.querySelectorAll(".tab-button").forEach(btn => {
+      btn.addEventListener("click", () => openTab(btn.dataset.tab, btn));
+    });
+
+    /* ============================================================
+     * 初期化
+     * ============================================================ */
+    async function loadUsers() {
+      try {
+        const r = await api("users");
+        populateLoanToDropdown(r.data || []);
+      } catch (e) { showError(e); }
+    }
+
+    async function refreshDashboard() {
+      try {
+        const r = await api("summary");
+        populateDashboard(r.data || {});
+      } catch (e) { showError(e); }
+    }
+
+    function initData() {
+      if (!getApiUrl() || !getApiKey()) { openSettings(); return; }
+      loadUsers();
+      refreshDashboard();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      typeBarcodeIdRadio.checked = true;
+      barcodeScannerToggle.innerHTML = SCAN_ICON;
+      updateOnlineState();
+      initData();
+    });
+
+    function updateOnlineState() {
+      offlineBanner.style.display = navigator.onLine ? "none" : "block";
+    }
+    window.addEventListener("online", () => { updateOnlineState(); initData(); });
+    window.addEventListener("offline", updateOnlineState);
+
+    function populateLoanToDropdown(users) {
+      loanToSelect.innerHTML = '<option value="">選択してください</option>';
+      users.forEach(user => {
+        const option = document.createElement("option");
+        option.value = user;
+        option.textContent = user;
+        loanToSelect.appendChild(option);
+      });
+    }
+
+    /* ============================================================
+     * スキャナー
+     * ============================================================ */
+    function stopScanner() {
+      if (html5QrCode && isScanning) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          resetScannerUI();
+        }).catch(err => {
+          console.error("スキャナー停止エラー:", err);
+          resetScannerUI();
+        });
+      } else {
+        resetScannerUI();
+      }
+    }
+
+    function resetScannerUI() {
+      barcodeScannerContainer.style.display = "none";
+      barcodeScannerToggle.innerHTML = SCAN_ICON;
+      isScanning = false;
+    }
+
+    function scannerFormats() {
+      return [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.CODABAR
+      ];
+    }
+
+    // 読み取った文字列を入力欄に反映して、機器詳細を取得する
+    async function handleDecodedText(decodedText) {
+      currentInputIdType = "barcodeId";
+      typeBarcodeIdRadio.checked = true;
+      itemIdInput.value = decodedText;
+      await fetchAndShowDetails(decodedText, true);
+    }
+
+    barcodeScannerToggle.addEventListener("click", () => {
+      if (isScanning) { stopScanner(); itemIdInput.focus(); return; }
+
+      if (typeof Html5Qrcode === "undefined") {
+        showMessage("スキャナーライブラリを読み込めませんでした。ネットワーク接続を確認してください。", "error");
+        return;
+      }
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showMessage("このブラウザ/表示方法ではカメラを利用できません。下の「撮影して読み取り」を使ってください。", "error");
+        return;
+      }
+
+      currentInputIdType = "barcodeId";
+      typeBarcodeIdRadio.checked = true;
+      barcodeScannerContainer.style.display = "block";
+      barcodeScannerToggle.textContent = "スキャンを停止";
+      isScanning = true;
+
+      html5QrCode = new Html5Qrcode("barcode-scanner-container", {
+        formatsToSupport: scannerFormats(),
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+      });
+
+      const config = {
+        fps: 10,
+        // 1次元バーコードも読みやすいよう横長の読み取り枠にする
+        qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.5) })
+      };
+
+      html5QrCode.start(
+        { facingMode: "environment" },
+        config,
+        (decodedText) => {
+          stopScanner();
+          handleDecodedText(decodedText);
+        },
+        () => { /* フレーム単位の読み取り失敗は無視 */ }
+      ).catch(err => {
+        console.error(err);
+        const name = (err && err.name) ? err.name : String(err);
+        let hint = "カメラの権限を確認してください。";
+        if (name === "NotAllowedError" || /Permission/i.test(String(err))) hint = "カメラの使用が許可されていません。ブラウザのサイト設定でカメラを許可してください。";
+        else if (name === "NotFoundError") hint = "カメラが見つかりません。";
+        else if (name === "NotReadableError") hint = "他のアプリがカメラを使用中の可能性があります。";
+        showMessage("カメラの起動に失敗しました (" + name + "): " + hint, "error");
+        stopScanner();
+      });
+    });
+
+    // 撮影して読み取り (リアルタイムスキャンが使えない環境向けのフォールバック)
+    photoScanBtn.addEventListener("click", () => {
+      if (isScanning) stopScanner();
+      qrFileInput.click();
+    });
+
+    qrFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (typeof Html5Qrcode === "undefined") {
+        showMessage("スキャナーライブラリを読み込めませんでした。ネットワーク接続を確認してください。", "error");
+        e.target.value = "";
+        return;
+      }
+      showMessage("読み取り中です...", "info");
+      const scanner = new Html5Qrcode("barcode-scanner-container", { formatsToSupport: scannerFormats(), verbose: false });
+      try {
+        const decodedText = await scanner.scanFile(file, false);
+        messageDiv.style.display = "none";
+        await handleDecodedText(decodedText);
+      } catch (err) {
+        console.error(err);
+        showMessage("読み取れませんでした。コードを大きく写し、ピントを合わせて撮り直してください。", "error");
+      } finally {
+        try { scanner.clear(); } catch (_) {}
+        e.target.value = "";
+      }
+    });
+
+    /* ============================================================
+     * ID入力 / 機器詳細
+     * ============================================================ */
+    typeEquipmentIdRadio.addEventListener("change", () => {
+      currentInputIdType = "equipmentId";
+      resetFormState();
+      itemIdInput.focus();
+      if (isScanning) stopScanner();
+    });
+    typeBarcodeIdRadio.addEventListener("change", () => {
+      currentInputIdType = "barcodeId";
+      resetFormState();
+      itemIdInput.focus();
+    });
+
+    function resetFormState() {
+      detailsRequestSeq++;   // 処理中のリクエスト結果を無効化
+      itemIdInput.value = "";
+      loanToSelect.value = "";
+      itemDetailsDiv.style.display = "none";
+      itemDetailsDiv.innerHTML = "";
+      loanToSelect.disabled = true;
+      currentItemDetails = null;
+      messageDiv.style.display = "none";
+    }
+
+    async function fetchAndShowDetails(itemId, focusLoanTo) {
+      const seq = ++detailsRequestSeq;
+      try {
+        const r = await api("details", { itemId, idType: currentInputIdType });
+        if (seq !== detailsRequestSeq) return;   // 古い結果は捨てる
+        showItemDetails(r.data);
+        if (r.data && focusLoanTo) loanToSelect.focus();
+      } catch (e) {
+        if (seq !== detailsRequestSeq) return;
+        showError(e);
+      }
+    }
+
+    itemIdInput.addEventListener("input", () => {
+      clearTimeout(inputTimer);
+      const itemId = itemIdInput.value.trim();
+      if (itemId === "") {
+        detailsRequestSeq++;
+        loanToSelect.disabled = true;
+        itemDetailsDiv.style.display = "none";
+        currentItemDetails = null;
+        return;
+      }
+      inputTimer = setTimeout(() => fetchAndShowDetails(itemId, false), 400);
+    });
+
+    function showItemDetails(itemDetails) {
+      currentItemDetails = itemDetails;
+      loanToSelect.disabled = !itemDetails;
+
+      if (itemDetails) {
+        const rows = [
+          ["機器ID", "機器ID"], ["バーコードID", "バーコードID"], ["機器名", "機器名"],
+          ["機器種別", "機器種別"], ["保管場所", "保管場所"], ["ステータス", "ステータス"],
+          ["貸出先", "貸出先"], ["最終更新日", "最終更新日"]
+        ];
+        itemDetailsDiv.innerHTML = rows
+          .map(([label, key]) => `<p><strong>${label}:</strong> ${escapeHtml(itemDetails[key] || "なし")}</p>`)
+          .join("");
+        itemDetailsDiv.style.display = "block";
+
+        if (itemDetails["ステータス"] === "貸出中" && itemDetails["貸出先"]) {
+          loanToSelect.value = itemDetails["貸出先"];
+        } else {
+          loanToSelect.value = "";
+        }
+      } else {
+        itemDetailsDiv.innerHTML = "<p>機器が見つかりません。</p>";
+        itemDetailsDiv.style.display = "block";
+        currentItemDetails = null;
+        loanToSelect.disabled = true;
+      }
+    }
+
+    /* ============================================================
+     * 貸出 / 返却 / 点検
+     * ============================================================ */
+    async function runAction(action, params) {
+      if (busy) return;
+      setBusy(true);
+      showMessage("処理中です...", "info");
+      try {
+        const result = await api(action, params);
+        showMessage(result.message, result.status);
+        if (result.status === "success") {
+          resetFormState();
+          showMessage(result.message, "success");
+          refreshDashboard();
+        }
+      } catch (e) {
+        showError(e);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    loanBtn.addEventListener("click", () => {
+      const itemId = itemIdInput.value.trim();
+      const loanTo = loanToSelect.value;
+      if (itemId === "" || loanTo === "") {
+        showMessage("IDと貸出先を選択してください。", "error");
+        return;
+      }
+      runAction("loan", { itemId, loanTo, idType: currentInputIdType });
+    });
+
+    returnBtn.addEventListener("click", () => {
+      const itemId = itemIdInput.value.trim();
+      if (itemId === "") {
+        showMessage("IDを入力してください。", "error");
+        return;
+      }
+      runAction("return", { itemId, idType: currentInputIdType });
+    });
+
+    maintenanceBtn.addEventListener("click", async () => {
+      const itemId = itemIdInput.value.trim();
+      if (itemId === "") {
+        showMessage("点検対象のIDを入力してください。", "error");
+        return;
+      }
+
+      // 取得済みの機器情報があれば、同期的に開く (ポップアップブロック対策)
+      if (currentItemDetails && isSafeHttpUrl(currentItemDetails["点検フォームURL"])) {
+        const name = currentItemDetails["機器名"] || "不明";
+        window.open(currentItemDetails["点検フォームURL"], "_blank", "noopener");
+        showMessage("点検フォーム（機器名: " + name + "）を開きました。", "success");
+        resetFormState();
+        itemIdInput.focus();
+        return;
+      }
+
+      if (busy) return;
+      setBusy(true);
+      showMessage("機器情報を取得中です...", "info");
+      try {
+        const r = await api("details", { itemId, idType: currentInputIdType });
+        const d = r.data;
+        if (!d) { showMessage("機器情報が見つかりません。正しいIDを入力してください。", "error"); return; }
+        const formUrl = d["点検フォームURL"];
+        if (isSafeHttpUrl(formUrl)) {
+          // 非同期後はブラウザにブロックされることがあるため、開けなければリンクを表示する
+          const w = window.open(formUrl, "_blank", "noopener");
+          if (w) {
+            showMessage("点検フォーム（機器名: " + (d["機器名"] || "不明") + "）を開きました。", "success");
+          } else {
+            showMessage("点検フォーム（機器名: " + (d["機器名"] || "不明") + "）:", "info", formUrl);
+          }
+          resetFormState();
+          itemIdInput.focus();
+        } else {
+          showMessage("点検フォームのURLが見つからないか、形式が不正です。データを確認してください。", "error");
+        }
+      } catch (e) {
+        showError(e);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    itemIdInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (itemIdInput.value.trim() !== "" && currentItemDetails) loanToSelect.focus();
+        else if (itemIdInput.value.trim() !== "") returnBtn.focus();
+      }
+    });
+
+    /* ============================================================
+     * ダッシュボード
+     * ============================================================ */
+    function populateDashboard(data) {
+      summaryDashboardDiv.innerHTML = "";
+      const fixedOrderCategories = ["輸液ポンプ", "シリンジポンプ", "ベッドサイドモニタ", "離床センサー", "センサーマット", "その他"];
+
+      fixedOrderCategories.forEach(itemType => {
+        if (!data[itemType]) return;
+        const card = document.createElement("div");
+        card.className = "dashboard-card";
+        card.dataset.itemType = itemType;
+
+        const availableCount = data[itemType].available;
+        const totalCount = data[itemType].total;
+        const color = availableCount > 0 ? "#28a745" : "#dc3545";
+
+        card.innerHTML = `
+          <h3>${escapeHtml(itemType)}</h3>
+          <p><strong>貸出可能台数:</strong> <span style="font-size: 1.3em; font-weight: bold; color: ${color};">${availableCount}</span> / ${totalCount}</p>
+        `;
+        card.addEventListener("click", (e) => {
+          const detailsToShow = (itemType === "その他") ? (data[itemType].otherItemTypes || {}) : (data[itemType].locations || {});
+          handleCardClick(e, itemType, detailsToShow);
+        });
+        summaryDashboardDiv.appendChild(card);
+      });
+    }
+
+    function handleCardClick(e, clickedItemType, detailsData) {
+      const clickedCard = e.currentTarget;
+      const existing = clickedCard.querySelector(".location-details");
+
+      if (existing) {
+        existing.remove();
+        clickedCard.classList.remove("active");
+        return;
+      }
+      document.querySelectorAll(".dashboard-card .location-details").forEach(el => el.remove());
+      document.querySelectorAll(".dashboard-card").forEach(c => c.classList.remove("active"));
+
+      const box = document.createElement("div");
+      box.className = "location-details";
+      const isOther = clickedItemType === "その他";
+      let html = `<p style="font-weight: bold;">${isOther ? "その他の機器種別別の状況:" : "保管場所別の貸出可能台数:"}</p>`;
+      const keys = Object.keys(detailsData);
+      if (keys.length === 0) {
+        html += `<p>${isOther ? "その他の機器のデータがありません。" : "この機器種別の保管場所データがありません。"}</p>`;
+      } else {
+        keys.forEach(k => {
+          const d = detailsData[k];
+          const color = d.available > 0 ? "#28a745" : "#dc3545";
+          html += `<p><strong>${escapeHtml(k)}:</strong> <span style="color: ${color};">${d.available}</span> / ${d.total}</p>`;
+        });
+      }
+      box.innerHTML = html;
+      clickedCard.appendChild(box);
+      clickedCard.classList.add("active");
+    }
+
+    /* ============================================================
+     * 設定ダイアログ
+     * ============================================================ */
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    const apiUrlInput = document.getElementById("apiUrlInput");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const settingsMessage = document.getElementById("settingsMessage");
+
+    function openSettings() {
+      apiUrlInput.value = getApiUrl();
+      apiKeyInput.value = getApiKey();
+      settingsMessage.textContent = "";
+      settingsOverlay.classList.add("open");
+    }
+    function closeSettings() { settingsOverlay.classList.remove("open"); }
+
+    document.getElementById("settingsBtn").addEventListener("click", openSettings);
+    document.getElementById("settingsCancel").addEventListener("click", closeSettings);
+
+    document.getElementById("settingsSave").addEventListener("click", async () => {
+      const url = apiUrlInput.value.trim();
+      const key = apiKeyInput.value;
+      if (!isSafeHttpUrl(url) || !key) {
+        settingsMessage.style.color = "#721c24";
+        settingsMessage.textContent = "URLとAPIキーを入力してください。";
+        return;
+      }
+      localStorage.setItem("apiUrl", url);
+      localStorage.setItem("apiKey", key);
+      settingsMessage.style.color = "#0c5460";
+      settingsMessage.textContent = "接続を確認しています...";
+      try {
+        await api("ping");
+        settingsMessage.style.color = "#155724";
+        settingsMessage.textContent = "接続できました。";
+        closeSettings();
+        loadUsers();
+        refreshDashboard();
+      } catch (e) {
+        settingsMessage.style.color = "#721c24";
+        settingsMessage.textContent = e.message;
+      }
+    });
+
+    /* ============================================================
+     * Service Worker (PWA)
+     * ============================================================ */
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW登録失敗:", err));
+      });
+    }
+  </script>
+</body>
+</html>
