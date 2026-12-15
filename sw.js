@@ -3,7 +3,7 @@
  * ・GAS の API 通信 (script.google.com / googleusercontent.com) は一切キャッシュしない
  * ・画面を更新したときは CACHE_VERSION を上げる
  */
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const CACHE_NAME = "device-loan-" + CACHE_VERSION;
 const APP_SHELL = [
   "./",
