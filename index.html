@@ -147,6 +147,24 @@
     .barcode-button.secondary { background-color: #17a2b8; }
     .barcode-button.secondary:hover:not(:disabled) { background-color: #117a8b; }
 
+    /* スキャナーオーバーレイ (カメラ映像を画面の中央に出す) */
+    #scannerOverlay {
+      position: fixed; inset: 0; z-index: 90; display: none;
+      align-items: center; justify-content: center;
+      padding: 16px; background: rgba(0, 0, 0, 0.88);
+    }
+    #scannerOverlay.open { display: flex; }
+    .scanner-panel {
+      width: 100%; max-width: 520px; max-height: 100%;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+    }
+    .scanner-hint { margin: 0; color: #fff; font-size: 0.8em; text-align: center; }
+    .scanner-panel .barcode-scanner-container {
+      width: 100%; margin: 0; min-height: 200px; background: #000;
+    }
+    #scannerStopBtn { flex: none; width: 100%; background: #dc3545; }
+    body.scanning { overflow: hidden; }
+
     #itemDetails {
       margin-top: 20px; padding: 20px; border: 1px solid #ddd; border-left: 5px solid #007bff;
       border-radius: 6px; background-color: #fcfcfc; display: none; font-size: 1.2em;
@@ -250,7 +268,14 @@
         <button id="photoScanBtn" class="barcode-button secondary" type="button">📷 撮影して読み取り</button>
         <input type="file" id="qrFileInput" accept="image/*" capture="environment" style="display:none">
       </div>
-      <div id="barcode-scanner-container" class="barcode-scanner-container" style="display: none;"></div>
+      <!-- スキャナー: 画面中央に表示するオーバーレイ -->
+      <div id="scannerOverlay" role="dialog" aria-modal="true" aria-label="バーコード / QRスキャン">
+        <div class="scanner-panel">
+          <p class="scanner-hint">コードを枠の中央に合わせてください</p>
+          <div id="barcode-scanner-container" class="barcode-scanner-container"></div>
+          <button id="scannerStopBtn" type="button">スキャンを停止</button>
+        </div>
+      </div>
 
       <div id="itemDetails"></div>
 
@@ -321,6 +346,8 @@
     const barcodeScannerContainer = document.getElementById("barcode-scanner-container");
     const photoScanBtn = document.getElementById("photoScanBtn");
     const qrFileInput = document.getElementById("qrFileInput");
+    const scannerOverlay = document.getElementById("scannerOverlay");
+    const scannerStopBtn = document.getElementById("scannerStopBtn");
     const typeEquipmentIdRadio = document.getElementById("typeEquipmentId");
     const typeBarcodeIdRadio = document.getElementById("typeBarcodeId");
     const offlineBanner = document.getElementById("offlineBanner");
@@ -498,7 +525,8 @@
     }
 
     function resetScannerUI() {
-      barcodeScannerContainer.style.display = "none";
+      scannerOverlay.classList.remove("open");
+      document.body.classList.remove("scanning");
       barcodeScannerToggle.innerHTML = SCAN_ICON;
       isScanning = false;
     }
@@ -536,8 +564,8 @@
 
       currentInputIdType = "barcodeId";
       typeBarcodeIdRadio.checked = true;
-      barcodeScannerContainer.style.display = "block";
-      barcodeScannerToggle.textContent = "スキャンを停止";
+      scannerOverlay.classList.add("open");
+      document.body.classList.add("scanning");
       isScanning = true;
 
       html5QrCode = new Html5Qrcode("barcode-scanner-container", {
@@ -570,6 +598,9 @@
         stopScanner();
       });
     });
+
+    scannerStopBtn.addEventListener("click", () => stopScanner());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isScanning) stopScanner(); });
 
     // 撮影して読み取り (リアルタイムスキャンが使えない環境向けのフォールバック)
     photoScanBtn.addEventListener("click", () => {
