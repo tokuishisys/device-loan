@@ -274,9 +274,9 @@
         <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
       </div>
       <div class="form-group">
-        <label for="apiKeyInput">APIキー（合言葉）</label>
-        <input type="password" id="apiKeyInput" autocomplete="off">
-        <p class="hint">この端末のブラウザにだけ保存されます。</p>
+        <label for="apiKeyInput">APIキー（合言葉・任意）</label>
+        <input type="password" id="apiKeyInput" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint">GAS側で合言葉を設定していない場合は空欄で構いません。入力した場合はこの端末のブラウザにだけ保存されます。</p>
       </div>
       <div class="button-group">
         <button id="settingsSave" type="button">保存して接続確認</button>
@@ -333,7 +333,6 @@
     async function api(action, params = {}) {
       const url = getApiUrl();
       if (!url) throw new Error("APIのURLが未設定です。右上の ⚙ から設定してください。");
-      if (!getApiKey()) throw new Error("APIキーが未設定です。右上の ⚙ から設定してください。");
 
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -438,7 +437,7 @@
     }
 
     function initData() {
-      if (!getApiUrl() || !getApiKey()) { openSettings(); return; }
+      if (!getApiUrl()) { openSettings(); return; }
       loadUsers();
       refreshDashboard();
     }
@@ -841,14 +840,15 @@
 
     document.getElementById("settingsSave").addEventListener("click", async () => {
       const url = apiUrlInput.value.trim();
-      const key = apiKeyInput.value;
-      if (!isSafeHttpUrl(url) || !key) {
+      const key = apiKeyInput.value.trim();
+      if (!isSafeHttpUrl(url)) {
         settingsMessage.style.color = "#721c24";
-        settingsMessage.textContent = "URLとAPIキーを入力してください。";
+        settingsMessage.textContent = "APIのURLを入力してください。";
         return;
       }
       localStorage.setItem("apiUrl", url);
-      localStorage.setItem("apiKey", key);
+      if (key) localStorage.setItem("apiKey", key);
+      else localStorage.removeItem("apiKey");
       settingsMessage.style.color = "#0c5460";
       settingsMessage.textContent = "接続を確認しています...";
       try {
